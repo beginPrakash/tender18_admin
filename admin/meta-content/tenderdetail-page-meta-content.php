@@ -210,6 +210,29 @@ if ($header_result == 1) {
 
                 </div>
 
+                <div class="card-body pb-0">
+                    <div class="alert alert-info mb-0">
+                        <strong>Available placeholders</strong> (usable in every field below, including tabs and FAQs):
+                        <div class="row mt-2">
+                            <div class="col-md-6">
+                                <code>(Title)</code> - Tender title<br>
+                                <code>(Agency)</code> - Agency name<br>
+                                <code>(City)</code> - City<br>
+                                <code>(State)</code> - State<br>
+                                <code>(Keywords)</code> - Tender keywords<br>
+                                <code>(T18RefNo)</code> - T18 Ref No. (e.g. 18395548)
+                            </div>
+                            <div class="col-md-6">
+                                <code>(TenderID)</code> - Tender ID<br>
+                                <code>(TenderValue)</code> - Tender Value (e.g. 1.25Cr, 4.5L, 12K or Refer Document)<br>
+                                <code>(TenderEMD)</code> - Tender EMD (same format as Tender Value)<br>
+                                <code>(PublishedDate)</code> - Published Date (e.g. Dec 07, 2026)<br>
+                                <code>(DueDate)</code> - Due Date (e.g. Dec 21, 2026)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="card-body">
 
                     <div class="row gy-4">

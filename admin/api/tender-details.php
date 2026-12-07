@@ -62,7 +62,7 @@ function get_results($con, $postData)
 
     $ref_no = $postData['ref_no'];
 
-    $user_unique_id = $postData['user_unique_id'];
+    $user_unique_id = $postData['user_unique_id'] ?? '';
 
     $keywords = "";
 
