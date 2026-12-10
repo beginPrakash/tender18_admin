@@ -120,6 +120,8 @@ function build_tender_placeholders($tender_arr, $title_ucwords)
     $keywords = $tender_arr['tender_related_keywords'] ?? '';
     $state = ucwords(str_replace("-", " ", $tender_arr['state'] ?? ''));
     $city = ucwords(str_replace("-", " ", $tender_arr['city'] ?? ''));
+    // Source = department column, formatted like the other meta pages, e.g. "telangana eprocurement" -> "Telangana Eprocurement"
+    $source = ucwords(str_replace("-", " ", $tender_arr['department'] ?? ''));
     $tend_title = $tender_arr['title'] ?? '';
     if ($title_ucwords) {
         $tend_title = ucwords($tend_title);
@@ -131,6 +133,7 @@ function build_tender_placeholders($tender_arr, $title_ucwords)
     $search = array(
         "(Agency)", "(Keywords)", "(State)", "(City)", "(Title)",
         "(T18RefNo)", "(TenderID)", "(TenderValue)", "(TenderEMD)", "(PublishedDate)", "(DueDate)",
+        "(Source)",
     );
     $replace = array(
         $ag_name, $keywords, $state, $city, $tend_title,
@@ -140,6 +143,7 @@ function build_tender_placeholders($tender_arr, $title_ucwords)
         $has_tender ? format_tender_amount_short($tender_arr['tender_emd'] ?? null) : '',
         $has_tender ? format_tender_date($tender_arr['publish_date'] ?? null) : '',
         $has_tender ? format_tender_date($tender_arr['due_date'] ?? null) : '',
+        $source,
     );
 
     return array($search, $replace);

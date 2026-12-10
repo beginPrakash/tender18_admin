@@ -227,7 +227,8 @@ if ($header_result == 1) {
                                 <code>(TenderValue)</code> - Tender Value (e.g. 1.25Cr, 4.5L, 12K or Refer Document)<br>
                                 <code>(TenderEMD)</code> - Tender EMD (same format as Tender Value)<br>
                                 <code>(PublishedDate)</code> - Published Date (e.g. Dec 07, 2026)<br>
-                                <code>(DueDate)</code> - Due Date (e.g. Dec 21, 2026)
+                                <code>(DueDate)</code> - Due Date (e.g. Dec 21, 2026)<br>
+                                <code>(Source)</code> - Source / Department (e.g. Telangana Eprocurement)
                             </div>
                         </div>
                     </div>
