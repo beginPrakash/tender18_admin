@@ -642,6 +642,25 @@ function prefer($primary, $secondary = null, $default = null)
     return $default;
 }
 
+/**
+ * Tender types are stored exactly as imported ("Normal Tender" and "normal tender"
+ * both exist) and .keyword matching is case-sensitive, so search every common casing.
+ */
+function tender_type_case_variants($value): array
+{
+    $variants = [];
+    foreach (normalize_filters_array($value, false) as $type) {
+        $lower = mb_strtolower($type, 'UTF-8');
+        $variants[] = $type;
+        $variants[] = $lower;
+        $variants[] = mb_convert_case($lower, MB_CASE_TITLE, 'UTF-8');
+        $variants[] = mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
+        $variants[] = mb_strtoupper($type, 'UTF-8');
+    }
+
+    return array_values(array_unique($variants));
+}
+
 function normalize_filter_tender_types(array $input): array
 {
     return array_map(function ($item) {
@@ -940,7 +959,7 @@ function build_elastic_query(array $filters, int $page = 1, int $size = 10): arr
     }
 
     // tender type filter
-    $tender_type = normalize_filters_array($filters['tender_type']);
+    $tender_type = tender_type_case_variants($filters['tender_type']);
     if (!empty($tender_type)) {
         $filter[] = ['terms' => ['tender_type.keyword' => $tender_type]];
     }
@@ -1578,7 +1597,7 @@ function build_elastic_user_query(array $filters, int $page = 1, int $size = 10)
     }
 
     // tender type filter
-    $tender_type = normalize_filters_array($filters['tender_type']);
+    $tender_type = tender_type_case_variants($filters['tender_type']);
     if (!empty($tender_type)) {
         $filter[] = ['terms' => ['tender_type.keyword' => $tender_type]];
     }
@@ -1682,7 +1701,7 @@ function build_elastic_cms_archive_query(array $filters, int $page = 1, int $siz
     $department = normalize_filters_array($filters['department']);
     if (!empty($department)) $filter[] = ['terms' => ['department.keyword' => normalize_filter_tender_types($department)]];
 
-    $tender_type = normalize_filters_array($filters['tender_type']);
+    $tender_type = tender_type_case_variants($filters['tender_type']);
     if (!empty($tender_type)) $filter[] = ['terms' => ['tender_type.keyword' => $tender_type]];
 
     if (!empty($filters['tender_value_from']) && $filters['tender_value_from'] > 0 && !empty($filters['tender_value_to']) && $filters['tender_value_to'] > 0) {
@@ -1916,7 +1935,7 @@ function build_elastic_cms_query(array $filters, int $page = 1, int $size = 10):
     }
 
     // tender type filter
-    $tender_type = normalize_filters_array($filters['tender_type']);
+    $tender_type = tender_type_case_variants($filters['tender_type']);
     if (!empty($tender_type)) {
         $filter[] = ['terms' => ['tender_type.keyword' => $tender_type]];
     }
@@ -2229,7 +2248,7 @@ function build_elastic_client_query(array $filters, int $page = 1, int $size = 1
     }
 
     // tender type filter
-    $tender_type = normalize_filters_array($filters['tender_type']);
+    $tender_type = tender_type_case_variants($filters['tender_type']);
     if (!empty($tender_type)) {
         $filter[] = ['terms' => ['tender_type.keyword' => $tender_type]];
     }
