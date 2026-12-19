@@ -668,6 +668,71 @@ function normalize_filter_tender_types(array $input): array
     }, $input);
 }
 
+/**
+ * The index stemmer (kstem) already matches most plurals (chair/chairs), but its
+ * dictionary keeps some, like "bag"/"bags", as two different words. Product words
+ * listed here are searched in both forms. Pairs whose meaning differs
+ * (good/goods, glass/glasses, work/works) are left out on purpose.
+ */
+function plural_word_forms(string $word): array
+{
+    static $map = null;
+    if ($map === null) {
+        $singulars = [
+            'bag', 'ball', 'bearing', 'binocular', 'board', 'book', 'boot', 'bowl', 'brace',
+            'curtain', 'drawer', 'frame', 'fruit', 'goggle', 'light', 'lock', 'nut', 'paint',
+            'pajama', 'pant', 'peanut', 'pipe', 'pyjama', 'racket', 'racquet', 'rope', 'stair',
+            'starter', 'sweet', 'tap', 'trouser', 'trunk', 'wheel'
+        ];
+        $map = ['dish' => ['dish', 'dishes'], 'clutch' => ['clutch', 'clutches']];
+        foreach ($singulars as $singular) {
+            $map[$singular] = [$singular, $singular . 's'];
+        }
+        foreach ($map as $forms) {
+            $map[$forms[1]] = [$forms[1], $forms[0]];
+        }
+    }
+
+    return $map[mb_strtolower($word, 'UTF-8')] ?? [$word];
+}
+
+/**
+ * "cloth bag" => ["cloth bag", "cloth bags"]. The original phrase is always first.
+ */
+function plural_phrase_variants(string $phrase, int $limit = 8): array
+{
+    $variants = [''];
+    foreach (preg_split('/\s+/u', trim($phrase), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+        $forms = plural_word_forms($word);
+        if (count($variants) * count($forms) > $limit) {
+            $forms = [$word];
+        }
+        $next = [];
+        foreach ($forms as $form) {
+            foreach ($variants as $variant) {
+                $next[] = ltrim($variant . ' ' . $form);
+            }
+        }
+        $variants = $next;
+    }
+
+    return $variants;
+}
+
+/**
+ * Exact phrase match in any singular/plural form of the phrase.
+ */
+function build_phrase_match(string $phrase, array $options): array
+{
+    $queries = array_map(function ($variant) use ($options) {
+        return ['multi_match' => ['query' => $variant, 'type' => 'phrase'] + $options];
+    }, plural_phrase_variants($phrase));
+
+    return count($queries) === 1
+        ? $queries[0]
+        : ['bool' => ['should' => $queries, 'minimum_should_match' => 1]];
+}
+
 function buildDetailedKeywordQuery($keyword)
 {
     // Build per-word mandatory clauses: every word must appear somewhere in title or description.
@@ -679,7 +744,8 @@ function buildDetailedKeywordQuery($keyword)
             if ($word === '') return null;
             return [
                 'multi_match' => [
-                    'query'  => $word,
+                    // Either singular or plural form may match (default operator is OR)
+                    'query'  => implode(' ', plural_word_forms($word)),
                     'fields' => ['title.minimal^3', 'description.minimal'],
                     'type'   => 'best_fields'
                 ]
@@ -747,16 +813,11 @@ function buildDetailedWordsQuery($wordsInput)
     return [
         'bool' => [
             'must' => [
-                [
-                    // Use multi_match with phrase for efficiency over phrase_prefix
-                    'multi_match' => [
-                        'query'  => $wordsInput,
-                        'fields' => ['title.minimal^5', 'description.minimal'],
-                        'type'   => 'phrase',
-                        'slop'   => 0,
-                        'boost'  => 10
-                      ]
-                ]
+                build_phrase_match($wordsInput, [
+                    'fields' => ['title.minimal^5', 'description.minimal'],
+                    'slop'   => 0,
+                    'boost'  => 10
+                ])
             ],
             'should' => [
                 // Extra boost for exact phrase match
@@ -1392,13 +1453,9 @@ function build_elastic_user_query(array $filters, int $page = 1, int $size = 10)
         $searchKeyword = parseKeywords($filters['search_keyword']);
         if (!empty($searchKeyword)) {
             foreach ($searchKeyword as $keyword) {
-                $must[] = [
-                    'multi_match' => [
-                        'query'  => $keyword,
-                        'fields' => ['title.minimal', 'description.minimal'],
-                        'type'   => 'phrase'
-                    ]
-                ]; 
+                $must[] = build_phrase_match($keyword, [
+                    'fields' => ['title.minimal', 'description.minimal']
+                ]); 
             }
         }
     }
@@ -1653,13 +1710,9 @@ function build_elastic_cms_archive_query(array $filters, int $page = 1, int $siz
         $searchKeyword = parseKeywords($filters['search_keyword']);
         if (!empty($searchKeyword)) {
             foreach ($searchKeyword as $keyword) {
-                $must[] = [
-                    'multi_match' => [
-                        'query'  => $keyword,
-                        'fields' => ['title.minimal', 'description.minimal'],
-                        'type'   => 'phrase'
-                    ]
-                ]; 
+                $must[] = build_phrase_match($keyword, [
+                    'fields' => ['title.minimal', 'description.minimal']
+                ]); 
             }
         }
     }
@@ -1755,13 +1808,9 @@ function build_elastic_cms_query(array $filters, int $page = 1, int $size = 10):
         $searchKeyword = parseKeywords($filters['search_keyword']);
         if (!empty($searchKeyword)) {
             foreach ($searchKeyword as $keyword) {
-                $must[] = [
-                    'multi_match' => [
-                        'query'  => $keyword,
-                        'fields' => ['title.minimal', 'description.minimal'],
-                        'type'   => 'phrase'
-                    ]
-                ]; 
+                $must[] = build_phrase_match($keyword, [
+                    'fields' => ['title.minimal', 'description.minimal']
+                ]); 
             }
         }
     }
