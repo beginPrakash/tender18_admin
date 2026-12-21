@@ -114,91 +114,125 @@ require '../includes/excel.php';
 
 
 
-$newFileName = $_POST['filename'];
-
 $new_tenders_index = ES_INDEXES['NEW'];
 $all_india_tenders_index = ES_INDEXES['ALL'];
 
-// Now you can process the Excel file using PhpSpreadsheet
+// The sheet is imported in chunks: each request handles $chunk_size rows and returns JSON, and
+// index.php keeps calling until "done". One long request could hit a server/proxy timeout, which
+// left the page without any message and led to the same sheet being uploaded twice.
+$chunk_size = 250;
 
-$objPHPExcel = \PhpOffice\PhpSpreadsheet\IOFactory::load($newFileName);
+// Anything echoed below (warnings, ES output) would break the JSON response.
+ob_start();
 
-$worksheet = $objPHPExcel->getActiveSheet();
-
-
-
-// Get the highest row and column in the worksheet
-
-$highestRow = $worksheet->getHighestRow();
-
-$highestColumn = $worksheet->getHighestColumn();
-
-$highestColumnIndex = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($highestColumn);
-
-
-
-// Initialize an array to store the results
-
-$results = array();
-
-
-
-// Loop through the rows and columns to get the data
-
-for ($row = 1; $row <= $highestRow; $row++) {
-
-    $rowData = array();
-
-    for ($col = 1; $col <= $highestColumnIndex; $col++) {
-
-        $cellValue = $worksheet->getCell([$col, $row])->getValue();
-
-        if ($cellValue === null || $cellValue === '') {
-
-            $rowData[] = null;
-        } else {
-
-            if ($col == 'G' || $col == 'H' || $col == 'I') {
-
-                $rowData[] = $cellValue . "value";
-        } else {
-
-            $rowData[] = $cellValue;
-            }
-        }
+function tender_import_response($data)
+{
+    while (ob_get_level() > 0) {
+        ob_end_clean();
     }
-
-    $results[] = $rowData;
+    header('Content-Type: application/json');
+    echo json_encode($data);
+    exit;
 }
 
+// Only files from the upload folder can be imported.
+$newFileName = realpath(__DIR__ . '/../uploads/tender_uploads') . DIRECTORY_SEPARATOR . basename((string)($_POST['filename'] ?? ''));
+$offset = max(0, (int)($_POST['offset'] ?? 0));
 
-
-$data_send = [];
-
-
+// The sheet is read once into a JSON-lines cache (line 0 = header, line N = sheet row N + 1).
+$rows_cache = $newFileName . '.rows.jsonl';
 
 $logfilename1 =  'error-logs.txt';
-
 $logfilelocation1 = dirname(__FILE__) . '/' . $logfilename1;
 
-$fileHandle = fopen($logfilelocation1, 'w');
+if (!preg_match('/\.xlsx?$/i', $newFileName) || !is_file($newFileName)) {
+    tender_import_response(['status' => 'error', 'message' => 'Uploaded file not found. Please upload the sheet again.']);
+}
 
-fclose($fileHandle);
+// One import at a time: two runs at once would both pass the duplicate check below
+// and would read the same last_ref_id.
+$lock_data = mysqli_query($con, "SELECT GET_LOCK('tender18_tender_import', 120) AS got_lock");
+$lock_row = $lock_data ? mysqli_fetch_assoc($lock_data) : null;
+if (!$lock_row || (int)$lock_row['got_lock'] !== 1) {
+    tender_import_response(['status' => 'error', 'message' => 'Another tender upload is still running. Please try again in a few minutes.']);
+}
 
+if ($offset === 0 || !is_file($rows_cache)) {
 
+    ini_set('memory_limit', '1024M');
 
-$header_data = mysqli_query($con, "SELECT `value` FROM `settings` where `key` ='last_ref_id'");
-$header_result = $header_data ? mysqli_num_rows($header_data) : 0;
+    // Now you can process the Excel file using PhpSpreadsheet
+    $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($newFileName);
+    $reader->setReadDataOnly(true);
+    $objPHPExcel = $reader->load($newFileName);
+    $worksheet = $objPHPExcel->getActiveSheet();
 
-if ($header_result == 1) {
-    while ($row = mysqli_fetch_assoc($header_data)) {
-        $tender_ref_no = $row['value'];
+    // Get the highest row and column in the worksheet
+    $highestRow = $worksheet->getHighestRow();
+    $highestColumn = $worksheet->getHighestColumn();
+    $highestColumnIndex = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($highestColumn);
+
+    $cache_handle = fopen($rows_cache, 'w');
+
+    for ($row = 1; $row <= $highestRow; $row++) {
+        $rowData = array();
+        for ($col = 1; $col <= $highestColumnIndex; $col++) {
+            $cellValue = $worksheet->getCell([$col, $row])->getValue();
+            $rowData[] = ($cellValue === null || $cellValue === '') ? null : $cellValue;
+        }
+        fwrite($cache_handle, json_encode($rowData) . "\n");
+    }
+
+    fclose($cache_handle);
+    $objPHPExcel->disconnectWorksheets();
+    unset($objPHPExcel, $worksheet, $reader);
+
+    if ($offset === 0) {
+        // New upload: start a fresh error log
+        $fileHandle = fopen($logfilelocation1, 'w');
+        fclose($fileHandle);
     }
 }
-// Free the result set immediately after use
+
+// Load only this chunk's rows from the cache
+$cache_file = new SplFileObject($rows_cache);
+$cache_file->seek(PHP_INT_MAX);
+$total_rows = $cache_file->key(); // data rows (header line excluded)
+if ($cache_file->current() === '' || $cache_file->current() === false) {
+    $total_rows--;
+}
+
+$results = [];
+$cache_file->seek($offset + 1);
+for ($n = 0; $n < $chunk_size && !$cache_file->eof(); $n++) {
+    $line = trim((string)$cache_file->current());
+    if ($line !== '') {
+        $results[$offset + 1 + $n] = json_decode($line, true);
+    }
+    $cache_file->next();
+}
+$cache_file = null;
+
+$count_inserted = 0;
+$count_duplicates = 0;
+$count_errors = 0;
+
+// Read after taking the lock, so each chunk continues from the last saved Ref No
+$tender_ref_no = 0;
+$header_data = mysqli_query($con, "SELECT `value` FROM `settings` where `key` ='last_ref_id'");
+if ($header_data && $header_row = mysqli_fetch_assoc($header_data)) {
+    $tender_ref_no = (int)$header_row['value'];
+}
 if ($header_data) mysqli_free_result($header_data);
 
-for ($i = 1; $i < count($results); $i++) {
+
+
+foreach ($results as $i => $sheet_row) {
+
+    if (!is_array($sheet_row) || !array_filter($sheet_row, function ($v) { return $v !== null && $v !== ''; })) {
+        continue; // blank row
+    }
+
 
 
 
@@ -446,11 +480,9 @@ else {
 
 
 
-    echo $error_print;
-
-
-
     if (!empty($error_print)) {
+
+        $count_errors++;
 
         file_put_contents($logfilelocation1, $error_print . PHP_EOL, FILE_APPEND);
     }
@@ -478,13 +510,51 @@ else {
 
 
 
+    // Skip tenders that already exist, whether earlier in this sheet or from a previous upload.
+    // The same tender is scraped once per e-procurement portal, so `department` (and the
+    // document link / publish date) can differ between copies and is deliberately not compared.
+    // tender_id alone is not enough: one tender_id can cover several titles, cities or due dates.
+    $is_duplicate = false;
+
     if (!$error_print_status && !$error_print_status1) {
+
+        $duplicate_data = mysqli_query($con, "SELECT ref_no FROM tenders_all
+            WHERE tender_id = '" . mysqli_real_escape_string($con, $tender_id) . "'
+            AND title = '" . $tender_title . "'
+            AND agency_type = '" . $tender_agency . "'
+            AND pincode = '" . $tender_pincode . "'
+            AND city = '" . $tender_city . "'
+            AND state = '" . $tender_state . "'
+            AND due_date <=> " . $due_date_sql . "
+            LIMIT 1");
+
+        if ($duplicate_data && $duplicate_row = mysqli_fetch_assoc($duplicate_data)) {
+
+            $is_duplicate = true;
+            $count_duplicates++;
+
+            file_put_contents($logfilelocation1, $tender_id . " Duplicate skipped, already exists as Ref No " . $duplicate_row['ref_no'] . PHP_EOL, FILE_APPEND);
+        }
+
+        if ($duplicate_data) mysqli_free_result($duplicate_data);
+    }
+
+
+
+    if (!$error_print_status && !$error_print_status1 && !$is_duplicate) {
 
         $tender_ref_no = $tender_ref_no + 1;
 
         $q1 = "INSERT INTO tenders_posts(`title`, `tender_id`, `ref_no`, `agency_type`, `due_date`, `tender_value`, `pincode`, `publish_date`, `tender_fee`, `tender_emd`, `documents`, `city`, `state`, `department`, `description`, `tender_type`, `opening_date`,`tender_related_keywords`) VALUES ('" . $tender_title . "', '" . $tender_id . "', '" . $tender_ref_no . "', '" . $tender_agency . "', " . $due_date_sql . ", '" . $tender_value . "', '" . $tender_pincode . "', " . $publish_date_sql . ", '" . $tender_fee . "', '" . $tender_emd . "', '" . $documents . "', '" . $tender_city . "', '" . $tender_state . "', '" . $tender_department . "', '" . $boq_title . "', '" . $tender_type . "', " . $opening_date_sql . ",'" . $tender_related_keywords . "')";
 
         $sql1 = mysqli_query($con, $q1);
+
+        if ($sql1) {
+            $count_inserted++;
+        } else {
+            $count_errors++;
+            file_put_contents($logfilelocation1, $tender_id . " Not saved: " . mysqli_error($con) . PHP_EOL, FILE_APPEND);
+        }
 
         // Sync with new tenders
         $new_tender_inserted_id = mysqli_insert_id($con);
@@ -508,15 +578,23 @@ else {
 
 
 
-    $data_send[] = $tender_id;
 }
 
+$processed = min($offset + $chunk_size, $total_rows);
+$done = $processed >= $total_rows;
 
+if ($done) {
+    @unlink($rows_cache);
+}
 
-echo "<pre>";
+mysqli_query($con, "SELECT RELEASE_LOCK('tender18_tender_import')");
 
-print_r($data_send);
-
-echo "</pre>";
-
-die();
+tender_import_response([
+    'status'     => 'ok',
+    'total'      => $total_rows,
+    'processed'  => $processed,
+    'inserted'   => $count_inserted,
+    'duplicates' => $count_duplicates,
+    'errors'     => $count_errors,
+    'done'       => $done,
+]);

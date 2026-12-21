@@ -366,36 +366,67 @@ if (isset($_POST['submit_excel'])) {
 
 
 
+                // Import in chunks (see tender_ajax.php) and keep the admin informed of progress.
                 echo '<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-
                 <script>
-
                     $(document).ready(function () {
+                        var filename = ' . json_encode(basename($newFileName)) . ';
+                        var totals = { inserted: 0, duplicates: 0, errors: 0 };
+                        var importing = true;
+                        var $status = $(".ajax_running");
+                        // The form is shown again after the file is posted: lock it until the import ends
+                        var $uploadButton = $("input[name=submit_excel]");
+                        var $fileInput = $("input[name=excel_file]");
+                        $uploadButton.prop("disabled", true).val("Uploading...");
+                        $fileInput.prop("disabled", true);
 
-                        var filename = "' . $newFileName . '"; 
-
-                        $.ajax({
-
-                            type: "POST",
-
-                            url: "tender_ajax.php",
-
-                            data: { filename: filename },
-
-                            success: function (response) {
-
-                                // console.log(response);
-
-                                $(".ajax_running").text("Uploaded successfully");
-
-                                setTimeout(function(){ window.location.href="' . ADMIN_URL . '/tenders/index.php"; }, 2000);
-
-                            }
-
+                        window.addEventListener("beforeunload", function (e) {
+                            if (importing) { e.preventDefault(); e.returnValue = ""; }
                         });
 
-                    });
+                        function finish(ok, message) {
+                            importing = false;
+                            $uploadButton.prop("disabled", false).val("Upload Excel File");
+                            $fileInput.prop("disabled", false);
+                            $status.removeClass("text-success text-danger").addClass(ok ? "text-success" : "text-danger").html(message);
+                        }
 
+                        function importChunk(offset, attempt) {
+                            $.ajax({
+                                type: "POST",
+                                url: "tender_ajax.php",
+                                dataType: "json",
+                                data: { filename: filename, offset: offset }
+                            }).done(function (r) {
+                                if (!r || r.status !== "ok") {
+                                    finish(false, "Upload stopped after " + offset + " rows: " + $("<div>").text((r && r.message) || "unexpected response").html());
+                                    return;
+                                }
+                                totals.inserted += r.inserted;
+                                totals.duplicates += r.duplicates;
+                                totals.errors += r.errors;
+                                if (r.done) {
+                                    finish(true, "Uploaded successfully. " + r.total + " rows processed: " + totals.inserted + " tenders added, "
+                                        + totals.duplicates + " duplicates skipped, " + totals.errors + " rows with errors (see Last uploaded error logs). "
+                                        + "<a href=\"' . ADMIN_URL . 'tenders/index.php\">Refresh list</a>");
+                                } else {
+                                    $status.text("Uploading, please do not close this page... " + r.processed + " of " + r.total + " rows processed");
+                                    importChunk(r.processed, 0);
+                                }
+                            }).fail(function (xhr, textStatus) {
+                                if (attempt < 3) {
+                                    // Safe to retry: rows already saved are skipped as duplicates
+                                    setTimeout(function () { importChunk(offset, attempt + 1); }, 5000);
+                                    return;
+                                }
+                                finish(false, "Upload stopped after " + offset + " rows (" + (xhr.status || textStatus) + "). "
+                                    + "Upload the same sheet again: rows already saved will be skipped as duplicates.");
+                            });
+                        }
+
+                        $status.text("Reading the sheet, please wait...");
+                        importChunk(0, 0);
+                    });
                 </script>';
 
 
@@ -662,7 +693,7 @@ if (!empty($_SESSION['error'])) {
 
                     <div class="col col-6 float-start text-start">
 
-                        <form action="" method="POST" enctype="multipart/form-data" class="d-flex gap-3">
+                        <form action="" method="POST" enctype="multipart/form-data" class="d-flex gap-3" onsubmit="var b = this.querySelector('[type=submit]'); setTimeout(function () { b.disabled = true; b.value = 'Uploading...'; }, 0);">
 
                             <input type="file" name="excel_file" class="form-control" accept=".xls, .xlsx">
 
