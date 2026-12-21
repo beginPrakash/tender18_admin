@@ -222,9 +222,63 @@ function get_results($con, $postData)
 
     // }
 
+    // Show the state as stored in `states` (e.g. "Maharashtra" rather than the URL's "maharashtra").
+    if (!empty($metaState)) {
+        try {
+            $stmt = mysqli_prepare($con, "SELECT `name` FROM `states` WHERE `name` = ? LIMIT 1");
+            if ($stmt) {
+                $stateParam = trim($metaState);
+                mysqli_stmt_bind_param($stmt, "s", $stateParam);
+                mysqli_stmt_execute($stmt);
+                $state_res = mysqli_stmt_get_result($stmt);
+                if ($state_res && ($state_row = mysqli_fetch_assoc($state_res)) && !empty($state_row['name'])) {
+                    $metaState = $state_row['name'];
+                }
+                mysqli_stmt_close($stmt);
+            }
+        } catch (Throwable $e) {
+            // keep the value from the URL
+        }
+    }
+
     $agencymeta_arr = [];
 
+    // Map the URL agency (slug words, e.g. "central public works department cpwd") back to the stored agency name.
+    // Use tender_agencies first, as the single-agency pages (meta_detail.php) and agency-suggestions.php do:
+    // the full-text phrase search on tenders_all below finds nothing on the live server for multi-word agencies,
+    // which left the meta empty and made the page filter tenders by a title-cased slug that matches nothing.
     if (!empty($metaAgency)) {
+        $agencyWords = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(trim($metaAgency)), -1, PREG_SPLIT_NO_EMPTY);
+        if (!empty($agencyWords)) {
+            $agencyLookups = [
+                // exact name (case-insensitive collation)
+                ["SELECT agency_name AS agency_type FROM tender_agencies WHERE agency_name = ? LIMIT 1", implode(' ', $agencyWords)],
+                // same words in order, ignoring punctuation such as "(CPWD)"
+                ["SELECT agency_name AS agency_type FROM tender_agencies WHERE agency_name LIKE ? ORDER BY CHAR_LENGTH(agency_name) ASC LIMIT 1", implode('%', $agencyWords) . '%'],
+            ];
+            foreach ($agencyLookups as [$agencySql, $agencyParam]) {
+                try {
+                    $stmt = mysqli_prepare($con, $agencySql);
+                    if ($stmt) {
+                        mysqli_stmt_bind_param($stmt, "s", $agencyParam);
+                        mysqli_stmt_execute($stmt);
+                        $agency_res = mysqli_stmt_get_result($stmt);
+                        if ($agency_res && mysqli_num_rows($agency_res) > 0) {
+                            $agencymeta_arr = mysqli_fetch_assoc($agency_res);
+                        }
+                        mysqli_stmt_close($stmt);
+                    }
+                } catch (Throwable $e) {
+                    // fall through to the next lookup
+                }
+                if (!empty($agencymeta_arr['agency_type'])) {
+                    break;
+                }
+            }
+        }
+    }
+
+    if (empty($agencymeta_arr) && !empty($metaAgency)) {
 
         $sql = "SELECT agency_type
                 FROM tenders_all
@@ -817,10 +871,12 @@ function get_results($con, $postData)
 
 
         $metaAgency = $agencymeta_arr['agency_type'] ?? '';
+        // Title-case the agency for display (keeps acronyms such as CPWD); labels keep the stored name, which the tender filter needs.
+        $agencyTitle = ucwords($metaAgency, " \t-/(");
 
 
 
-        $title = str_replace("(Agency)",$metaAgency,$meta_arr['title']);
+        $title = str_replace("(Agency)",$agencyTitle,$meta_arr['title']);
 
 
 
@@ -828,7 +884,7 @@ function get_results($con, $postData)
 
 
 
-        $description = str_replace("(Agency)",$metaAgency,$meta_arr['description']);
+        $description = str_replace("(Agency)",$agencyTitle,$meta_arr['description']);
 
 
 
@@ -836,7 +892,7 @@ function get_results($con, $postData)
 
 
 
-        $keywords = str_replace("(Agency)",$metaAgency,$meta_arr['keywords']);
+        $keywords = str_replace("(Agency)",$agencyTitle,$meta_arr['keywords']);
 
 
 
@@ -844,7 +900,7 @@ function get_results($con, $postData)
 
 
 
-        $h1 = str_replace("(Agency)",$metaAgency,$meta_arr['h1']);
+        $h1 = str_replace("(Agency)",$agencyTitle,$meta_arr['h1']);
 
 
 
@@ -852,7 +908,7 @@ function get_results($con, $postData)
 
 
 
-        $content = str_replace("(Agency)",$metaAgency,$meta_arr['content']);
+        $content = str_replace("(Agency)",$agencyTitle,$meta_arr['content']);
 
 
 
@@ -871,8 +927,8 @@ function get_results($con, $postData)
         $result['meta']['keywords'] = $final_keywords;
 
         // Highlight in h1 and content
-        $final_h1 = highlight_keywords_in_text($final_h1, $metaAgency);
-        $final_content = highlight_keywords_in_text($final_content, $metaAgency);
+        $final_h1 = highlight_keywords_in_text($final_h1, $agencyTitle);
+        $final_content = highlight_keywords_in_text($final_content, $agencyTitle);
         
         $final_h1 = highlight_keywords_in_text($final_h1, $metaState);
         $final_content = highlight_keywords_in_text($final_content, $metaState);
