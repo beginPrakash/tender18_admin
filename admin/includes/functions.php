@@ -375,3 +375,33 @@ function save_blog_meta($con, $blog_id, $post)
 
     save_blog_tags($con, $blog_id, $post['tags'] ?? '');
 }
+
+
+//---------- Clear the Next.js header / footer cache ----------//
+// The frontend caches header, footer and footer-link data for 10 minutes
+// (nextjs/src/app/layout.js). Call this after saving any of them so the site shows
+// the change at once. Returns true on success; a failure is logged and never blocks the save.
+function revalidate_frontend_layout()
+{
+    if (!defined('NEXT_REVALIDATE_URL') || !function_exists('curl_init')) {
+        return false;
+    }
+    $ch = curl_init(NEXT_REVALIDATE_URL);
+    curl_setopt_array($ch, array(
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => '',
+        CURLOPT_HTTPHEADER => array('x-revalidate-secret: ' . NEXT_REVALIDATE_SECRET),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 5,
+    ));
+    $response = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+
+    if ($response === false || $status !== 200) {
+        error_log('Next.js layout revalidate failed: HTTP ' . $status . ' ' . $error . ' ' . substr((string) $response, 0, 200));
+        return false;
+    }
+    return true;
+}

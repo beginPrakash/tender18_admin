@@ -81,6 +81,10 @@ if (isset($_POST['btnInsert'])) {
 
     if ($sql1 && $sql2) {
         $_SESSION['success'] = 'Updated successfully.';
+        // Show the new header / footer on the website at once instead of after the 10-minute cache
+        if (!revalidate_frontend_layout()) {
+            $_SESSION['success'] .= ' Website may take up to 10 minutes to show the change.';
+        }
     } else {
         $_SESSION['error'] = 'Something went wrong.';
     }
@@ -339,7 +343,7 @@ if ($footer_result == 1) {
                         <div class="col-xxl-12 col-md-12">
                             <div class="col-md-6">
                                 <label for="instagram_link" class="form-label">Instagram Link : <span class="text-danger">*</span></label>
-                                <input type="text" name="instagram_link" class="form-control" id="instagram_link" value="<?php echo $youtube_link; ?>">
+                                <input type="text" name="instagram_link" class="form-control" id="instagram_link" value="<?php echo $instagram_link; ?>">
                             </div>
                         </div>
                         <div class="col-xxl-12 col-md-12">
