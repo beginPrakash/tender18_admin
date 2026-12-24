@@ -1,6 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
+include "../includes/tab_content.php";
 ?>
 <?php $pages = 'departments'; ?>
 <?php include '../includes/header.php'; ?>
@@ -31,7 +32,7 @@ if (isset($_GET['id']) && isset($_GET['unique_code'])) {
 ?>
 <?php
 if (isset($_POST['submit'])) {
-        $state_id = $_POST['state_id']; 
+        $department_id = (int) trim($_POST['department_id'], "'");
         $title = mysqli_real_escape_string($con, $_POST['title']);
         $name = mysqli_real_escape_string($con, $_POST['name']);
         $description = mysqli_real_escape_string($con, $_POST['description']);
@@ -39,11 +40,12 @@ if (isset($_POST['submit'])) {
         $keywords = mysqli_real_escape_string($con, $_POST['keywords']);
         $h1 = mysqli_real_escape_string($con, $_POST['h1']);
  
-        $q = "UPDATE `departments` SET title='$title',name='$name', description='$description',content='$content',keywords='$keywords',h1='$h1' where id='$state_id'";
+        $q = "UPDATE `departments` SET title='$title',name='$name', description='$description',content='$content',keywords='$keywords',h1='$h1' where id='$department_id'";
         // var_dump($q);
         $sql = mysqli_query($con, $q);
+        $content_saved = $sql && save_entity_content($con, 'department', $department_id, $_POST);
         
-        if ($sql) {
+        if ($content_saved) {
             $_SESSION['success'] = 'Data Updated successfully.';
         } else {
             $_SESSION['error'] = 'Something went wrong.';
@@ -97,11 +99,16 @@ if (!empty($_SESSION['error'])) {
             <!-- <div class="card-header">
                 <h4 class="card-title mb-0">Change Password</h4>
             </div> -->
-            <?php $fetch_departments = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `departments` where id={$_GET['id']}"));
-            
+            <?php
+            // The list links here with a quoted id: edit.php?id='1'
+            $edit_department_id = (int) trim($_GET['id'] ?? '', "'");
+            $fetch_departments = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `departments` where id=$edit_department_id"));
+            $entity = 'department';
+            $entity_tabs = $fetch_departments ?: array();
+            $entity_faqs = get_entity_faqs($con, 'department', $edit_department_id);
             ?>
             <form action="" method="post" id="dept_form" enctype="multipart/form-data">
-                <input type="hidden" name="state_id" value=<?php echo $_GET['id']; ?>>
+                <input type="hidden" name="department_id" value="<?php echo $edit_department_id; ?>">
                 <div class="card-body">
                     <div class="row gy-4">
 
@@ -142,6 +149,8 @@ if (!empty($_SESSION['error'])) {
                                 <div class="ckeditor-classic-total ckeditor-classic-job-profile"><?php echo $fetch_departments['content']; ?></div>
                             </div>
                         </div>
+
+                        <?php include '../includes/tab_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">

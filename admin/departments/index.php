@@ -1,4 +1,5 @@
 <?php include '../includes/authentication.php';
+include '../includes/tab_content.php';
 ?>
 <?php $pages = 'departments'; ?>
 <?php include '../includes/header.php' ?>
@@ -18,7 +19,10 @@ if($_SESSION['role']!='admin' && $_SESSION['role']!='employee'){
 }
 if (isset($_GET['id'])) {
     if (!empty($_GET['id'])) {
-        mysqli_query($con, "DELETE FROM `departments` where id={$_GET['id']}");
+        $delete_department_id = (int) trim($_GET['id'], "'");
+        if (mysqli_query($con, "DELETE FROM `departments` where id=$delete_department_id")) {
+            delete_entity_faqs($con, 'department', $delete_department_id);
+        }
         echo "<script>
             window.location.href='" . ADMIN_URL . "departments/index.php';
             </script>";

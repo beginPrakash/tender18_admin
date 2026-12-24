@@ -1,7 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
-include "../includes/state_content.php";
+include "../includes/tab_content.php";
 ?>
 <?php $pages = 'states'; ?>
 <?php include '../includes/header.php'; ?>
@@ -44,7 +44,7 @@ if (isset($_POST['submit'])) {
         $q = "UPDATE `states` SET title='$title',name='$name', description='$description',content='$content',keywords='$keywords',h1='$h1',state_code='$state_code' where id='$state_id'";
         // var_dump($q);
         $sql = mysqli_query($con, $q);
-        $content_saved = $sql && save_state_content($con, $state_id, $_POST);
+        $content_saved = $sql && save_entity_content($con, 'state', $state_id, $_POST);
         
         if ($content_saved) {
             $_SESSION['success'] = 'Data Updated successfully.';
@@ -104,8 +104,9 @@ if (!empty($_SESSION['error'])) {
             // The list links here with a quoted id: edit.php?id='1'
             $edit_state_id = (int) trim($_GET['id'] ?? '', "'");
             $fetch_states = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `states` where id=$edit_state_id"));
-            $state_tabs = $fetch_states ?: array();
-            $state_faqs = get_state_faqs($con, $edit_state_id);
+            $entity = 'state';
+            $entity_tabs = $fetch_states ?: array();
+            $entity_faqs = get_entity_faqs($con, 'state', $edit_state_id);
             ?>
             <form action="" method="post" id="state_form" enctype="multipart/form-data">
                 <input type="hidden" name="state_id" value="<?php echo $edit_state_id; ?>">
@@ -156,7 +157,7 @@ if (!empty($_SESSION['error'])) {
                             </div>
                         </div>
 
-                        <?php include '../includes/state_content_fields.php'; ?>
+                        <?php include '../includes/tab_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">

@@ -1,7 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
-include "../includes/state_content.php";
+include "../includes/tab_content.php";
 ?>
 <?php $pages = 'states'; ?>
 <?php include '../includes/header.php'; ?>
@@ -37,7 +37,7 @@ if (isset($_POST['submit'])) {
         $q = "INSERT INTO states(`title`, `name`, `description`, `content`, `keywords`, `h1`, `state_code`) VALUES ('$title', '$name', '$description','$content','$keywords','$h1','$state_code')";
 
         $sql = mysqli_query($con, $q);
-        $content_saved = $sql && save_state_content($con, mysqli_insert_id($con), $_POST);
+        $content_saved = $sql && save_entity_content($con, 'state', mysqli_insert_id($con), $_POST);
 
         if ($content_saved) {
             $_SESSION['success'] = 'Data created successfully.';
@@ -96,8 +96,9 @@ if (!empty($_SESSION['error'])) {
             </div> -->
             <?php
             // A new state starts with empty tab and FAQ fields
-            $state_tabs = array();
-            $state_faqs = array();
+            $entity = 'state';
+            $entity_tabs = array();
+            $entity_faqs = array();
             ?>
             <form action="" method="post" id="state_form" enctype="multipart/form-data">
                 <div class="card-body">
@@ -146,7 +147,7 @@ if (!empty($_SESSION['error'])) {
                             </div>
                         </div>
 
-                        <?php include '../includes/state_content_fields.php'; ?>
+                        <?php include '../includes/tab_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">

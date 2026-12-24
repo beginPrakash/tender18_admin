@@ -1,15 +1,16 @@
 <?php
 /**
- * Repairs text that was saved with the wrong encoding in the state content, e.g. "Tender18â€™s".
- * Covers the shared 'state_page' tabs + FAQs, the state FAQs and the text fields of `states`.
- * Only the exact sequences below are replaced. Run it BEFORE add_state_tab_content.php.
+ * Repairs text that was saved with the wrong encoding in the state and department
+ * content, e.g. "Tender18â€™s". Covers their shared tabs + FAQs, their own FAQs and the text
+ * fields of `states` and `departments`. Only the exact sequences below are replaced.
+ * Run it BEFORE add_state_tab_content.php / add_department_tab_content.php.
  *
  * Without --apply it only reports. Safe to run more than once. Back up the tables first.
  *
  * Local: set HTTP_HOST=localhost first, e.g.
- *   $env:HTTP_HOST='localhost'; php admin/admin/migrations/fix_garbled_state_text.php
- * Live:  php admin/migrations/fix_garbled_state_text.php
- *        php admin/migrations/fix_garbled_state_text.php --apply
+ *   $env:HTTP_HOST='localhost'; php admin/admin/migrations/fix_garbled_tab_text.php
+ * Live:  php admin/migrations/fix_garbled_tab_text.php
+ *        php admin/migrations/fix_garbled_tab_text.php --apply
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
@@ -42,9 +43,10 @@ $map = array(
 $suspicious = '/.{0,30}(?:\x{E2}\x{20AC}|\x{C3}[\x{80}-\x{BF}]|\x{EF}\x{BF}\x{BD}|\x{FFFD}).{0,30}/u';
 
 $tables = array(
-    'tenderdetail_page_meta_content' => "`type` = 'state_page'",
-    'faq_meta' => "`type` IN ('state_page', 'state_individual')",
+    'tenderdetail_page_meta_content' => "`type` IN ('state_page', 'department_page')",
+    'faq_meta' => "`type` IN ('state_page', 'state_individual', 'department_page', 'department_individual')",
     'states' => '1',
+    'departments' => '1',
 );
 
 $total = 0;

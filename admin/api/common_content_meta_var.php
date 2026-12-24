@@ -1,7 +1,7 @@
 <?php
 include '../includes/connection.php';
 include '../includes/functions.php';
-include '../includes/state_content.php';
+include '../includes/tab_content.php';
 header("Content-Type: application/json");
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
@@ -44,9 +44,12 @@ function get_results($con, $postData)
     $type = $postData['type'] ?? '';
     $meta_arr = [];
 
-    // Each state has its own tabs and FAQs, edited in admin/states
+    // Each state and department has its own tabs and FAQs, edited in admin/states and admin/departments
     if($type == 'state_page'){
-        return get_state_page_content($con, $state);
+        return get_entity_page_content($con, 'state', $state);
+    }
+    if($type == 'department_page'){
+        return get_entity_page_content($con, 'department', $source);
     }
 
     if($type == 'agency-state' || $type == 'state-agency'){
@@ -110,9 +113,6 @@ function get_results($con, $postData)
             }elseif($type == 'agency_page'){
                 $search = array("(ag_name)", "(Agency)");
                 $replace = array($agency, $agency);
-            }elseif($type == 'department_page'){
-                $search = array("(Source)");
-                $replace = array($source);
             }elseif($type == 'gem_state_page'){
                 $search = array("(State)");
                 $replace = array($state);
@@ -188,9 +188,6 @@ function get_results($con, $postData)
         }elseif($type == 'agency_page'){
             $search = array("(ag_name)", "(Agency)");
             $replace = array($agency,$agency);
-        }elseif($type == 'department_page'){
-            $search = array("(Source)");
-            $replace = array($source);
         }elseif($type == 'gem_state_page'){
             $search = array("(State)");
             $replace = array($state);

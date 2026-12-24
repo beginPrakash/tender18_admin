@@ -1,5 +1,5 @@
 <?php include '../includes/authentication.php';
-include '../includes/state_content.php';
+include '../includes/tab_content.php';
 ?>
 <?php $pages = 'states'; ?>
 <?php include '../includes/header.php' ?>
@@ -21,7 +21,7 @@ if (isset($_GET['id'])) {
     if (!empty($_GET['id'])) {
         $delete_state_id = (int) trim($_GET['id'], "'");
         if (mysqli_query($con, "DELETE FROM `states` where id=$delete_state_id")) {
-            delete_state_faqs($con, $delete_state_id);
+            delete_entity_faqs($con, 'state', $delete_state_id);
         }
         echo "<script>
             window.location.href='" . ADMIN_URL . "states/index.php';

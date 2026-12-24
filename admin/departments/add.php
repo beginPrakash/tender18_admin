@@ -1,6 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
+include "../includes/tab_content.php";
 ?>
 <?php $pages = 'departments'; ?>
 <?php include '../includes/header.php'; ?>
@@ -35,8 +36,9 @@ if (isset($_POST['submit'])) {
         $q = "INSERT INTO departments(`title`, `name`, `description`, `content`, `keywords`, `h1`) VALUES ('$title', '$name', '$description','$content','$keywords','$h1')";
 
         $sql = mysqli_query($con, $q);
+        $content_saved = $sql && save_entity_content($con, 'department', mysqli_insert_id($con), $_POST);
 
-        if ($sql) {
+        if ($content_saved) {
             $_SESSION['success'] = 'Data created successfully.';
         } else {
             $_SESSION['error'] = 'Something went wrong.';
@@ -91,6 +93,12 @@ if (!empty($_SESSION['error'])) {
             <!-- <div class="card-header">
                 <h4 class="card-title mb-0">Change Password</h4>
             </div> -->
+            <?php
+            // A new department starts with empty tab and FAQ fields
+            $entity = 'department';
+            $entity_tabs = array();
+            $entity_faqs = array();
+            ?>
             <form action="" method="post" id="dept_form" enctype="multipart/form-data">
                 <div class="card-body">
                     <div class="row gy-4">
@@ -132,6 +140,8 @@ if (!empty($_SESSION['error'])) {
                                 <div class="ckeditor-classic-total ckeditor-classic-job-profile"></div>
                             </div>
                         </div>
+
+                        <?php include '../includes/tab_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">
