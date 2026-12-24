@@ -164,7 +164,7 @@ function get_results($con, $index, $postData)
                 $filter_keyword = [$filter_keyword];
             }
            
-            $highlightedResult = highlight_all_keywords($highlightedResult, $filter_keyword);
+            $highlightedResult = highlight_all_keywords($highlightedResult, $filter_keyword, '<b>', '</b>', $row['title'] . ' ' . ($row['description'] ?? ''));
 
             $result['tenders'][$count]['title'] = $highlightedResult ? htmlspecialcode_generator($highlightedResult) : $row['title'];
             $result['tenders'][$count]['city'] = $city;
