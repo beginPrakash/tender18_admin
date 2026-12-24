@@ -178,6 +178,8 @@ if ($content_result == 1) {
 
                     <h4 class="card-title mb-0">State Tab Meta Content</h4>
 
+                    <p class="text-muted mb-0 mt-1">Default content: used for new states and for any field a state leaves empty. To change one state's page, edit that state under <a href="<?php echo ADMIN_URL; ?>states/index.php">States</a>.</p>
+
                 </div>
 
 

@@ -1,6 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
+include "../includes/state_content.php";
 ?>
 <?php $pages = 'states'; ?>
 <?php include '../includes/header.php'; ?>
@@ -31,7 +32,7 @@ if (isset($_GET['id']) && isset($_GET['unique_code'])) {
 ?>
 <?php
 if (isset($_POST['submit'])) {
-        $state_id = $_POST['state_id']; 
+        $state_id = (int) trim($_POST['state_id'], "'");
         $title = mysqli_real_escape_string($con, $_POST['title']);
         $name = mysqli_real_escape_string($con, $_POST['name']);
         $description = mysqli_real_escape_string($con, $_POST['description']);
@@ -43,8 +44,9 @@ if (isset($_POST['submit'])) {
         $q = "UPDATE `states` SET title='$title',name='$name', description='$description',content='$content',keywords='$keywords',h1='$h1',state_code='$state_code' where id='$state_id'";
         // var_dump($q);
         $sql = mysqli_query($con, $q);
+        $content_saved = $sql && save_state_content($con, $state_id, $_POST);
         
-        if ($sql) {
+        if ($content_saved) {
             $_SESSION['success'] = 'Data Updated successfully.';
         } else {
             $_SESSION['error'] = 'Something went wrong.';
@@ -98,11 +100,15 @@ if (!empty($_SESSION['error'])) {
             <!-- <div class="card-header">
                 <h4 class="card-title mb-0">Change Password</h4>
             </div> -->
-            <?php $fetch_states = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `states` where id={$_GET['id']}"));
-            
+            <?php
+            // The list links here with a quoted id: edit.php?id='1'
+            $edit_state_id = (int) trim($_GET['id'] ?? '', "'");
+            $fetch_states = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `states` where id=$edit_state_id"));
+            $state_tabs = $fetch_states ?: array();
+            $state_faqs = get_state_faqs($con, $edit_state_id);
             ?>
             <form action="" method="post" id="state_form" enctype="multipart/form-data">
-                <input type="hidden" name="state_id" value=<?php echo $_GET['id']; ?>>
+                <input type="hidden" name="state_id" value="<?php echo $edit_state_id; ?>">
                 <div class="card-body">
                     <div class="row gy-4">
 
@@ -149,6 +155,8 @@ if (!empty($_SESSION['error'])) {
                                 <div class="ckeditor-classic-total ckeditor-classic-job-profile"><?php echo $fetch_states['content']; ?></div>
                             </div>
                         </div>
+
+                        <?php include '../includes/state_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">

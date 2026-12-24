@@ -1,6 +1,7 @@
 <?php
 
 include "../includes/authentication.php";
+include "../includes/state_content.php";
 ?>
 <?php $pages = 'states'; ?>
 <?php include '../includes/header.php'; ?>
@@ -36,8 +37,9 @@ if (isset($_POST['submit'])) {
         $q = "INSERT INTO states(`title`, `name`, `description`, `content`, `keywords`, `h1`, `state_code`) VALUES ('$title', '$name', '$description','$content','$keywords','$h1','$state_code')";
 
         $sql = mysqli_query($con, $q);
+        $content_saved = $sql && save_state_content($con, mysqli_insert_id($con), $_POST);
 
-        if ($sql) {
+        if ($content_saved) {
             $_SESSION['success'] = 'Data created successfully.';
         } else {
             $_SESSION['error'] = 'Something went wrong.';
@@ -92,6 +94,12 @@ if (!empty($_SESSION['error'])) {
             <!-- <div class="card-header">
                 <h4 class="card-title mb-0">Change Password</h4>
             </div> -->
+            <?php
+            // A new state starts with the shared content
+            $default_content = get_default_state_content($con);
+            $state_tabs = $default_content['tabs'];
+            $state_faqs = $default_content['faqs'];
+            ?>
             <form action="" method="post" id="state_form" enctype="multipart/form-data">
                 <div class="card-body">
                     <div class="row gy-4">
@@ -138,6 +146,8 @@ if (!empty($_SESSION['error'])) {
                                 <div class="ckeditor-classic-total ckeditor-classic-job-profile"></div>
                             </div>
                         </div>
+
+                        <?php include '../includes/state_content_fields.php'; ?>
 
                         <div class="col-lg-12">
                             <div class="text-start">
