@@ -95,10 +95,9 @@ if (!empty($_SESSION['error'])) {
                 <h4 class="card-title mb-0">Change Password</h4>
             </div> -->
             <?php
-            // A new state starts with the shared content
-            $default_content = get_default_state_content($con);
-            $state_tabs = $default_content['tabs'];
-            $state_faqs = $default_content['faqs'];
+            // A new state starts with empty tab and FAQ fields
+            $state_tabs = array();
+            $state_faqs = array();
             ?>
             <form action="" method="post" id="state_form" enctype="multipart/form-data">
                 <div class="card-body">

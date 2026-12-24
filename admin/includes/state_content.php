@@ -3,8 +3,7 @@
  * Per-state tab + FAQ content (admin/states, api/common_content_meta_var.php).
  *
  * Tabs live in `states`; FAQs live in `faq_meta` with type 'state_individual' and `state_id`.
- * The shared 'state_page' content (meta-content/state-content.php) is the default for
- * new states and for any field a state leaves empty.
+ * A tab with no title, or a state with no FAQs, is not shown on the state's page.
  */
 
 // Same helper as includes/functions.php, for servers whose copy does not have it yet.
@@ -62,12 +61,40 @@ function get_state_faqs($con, $state_id)
     return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : array();
 }
 
-// Shared content, with the "(State)" placeholder left in
-function get_default_state_content($con)
+// One invalid character would make json_encode() fail for the whole API response
+function to_valid_utf8($text)
 {
-    $row = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `tenderdetail_page_meta_content` WHERE `type` = 'state_page' LIMIT 1"));
-    $faqs = mysqli_fetch_all(mysqli_query($con, "SELECT * FROM `faq_meta` WHERE `type` = 'state_page' ORDER BY `id`"), MYSQLI_ASSOC);
-    return array('tabs' => $row ?: array(), 'faqs' => $faqs);
+    return mb_check_encoding($text, 'UTF-8') ? $text : mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
+}
+
+// API data for a state's page; empty lists when the state does not exist
+function get_state_page_content($con, $name)
+{
+    $state = find_state_by_name($con, $name);
+    if (!$state) {
+        return array('faqs' => array(), 'meta' => array());
+    }
+
+    $fill = function ($text) use ($state) {
+        return to_valid_utf8(str_replace('(State)', $state['name'], (string) $text));
+    };
+
+    // Newest first, as on the other pages
+    $faqs = array();
+    foreach (array_reverse(get_state_faqs($con, $state['id'])) as $faq) {
+        $faqs[] = array(
+            'faq_id' => $faq['id'],
+            'title' => $fill($faq['title']),
+            'description' => $fill($faq['description']),
+        );
+    }
+
+    // Title, H1 etc. of the state page come from meta_detail.php
+    $meta = array('title' => '', 'description' => '', 'keywords' => '', 'h1' => '', 'content' => '');
+    foreach (STATE_TAB_FIELDS as $field) {
+        $meta[$field] = $fill($state[$field] ?? '');
+    }
+    return array('faqs' => $faqs, 'meta' => $meta);
 }
 
 function delete_state_faqs($con, $state_id)

@@ -47,10 +47,12 @@ if (!mysqli_num_rows(mysqli_query($con, "SHOW INDEX FROM `faq_meta` WHERE Key_na
     echo "Added index faq_meta_state_id\n";
 }
 
-$default = get_default_state_content($con);
+$default = array(
+    'tabs' => mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM `tenderdetail_page_meta_content` WHERE `type` = 'state_page' LIMIT 1")),
+    'faqs' => mysqli_fetch_all(mysqli_query($con, "SELECT * FROM `faq_meta` WHERE `type` = 'state_page' ORDER BY `id`"), MYSQLI_ASSOC),
+);
 if (!$default['tabs']) {
-    fwrite(STDERR, "No shared 'state_page' content found; nothing copied\n");
-    exit(1);
+    exit("No shared 'state_page' content (already removed?); nothing copied\n");
 }
 
 $filled = 0;

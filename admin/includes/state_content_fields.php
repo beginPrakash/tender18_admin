@@ -31,7 +31,7 @@ $print_faq_block = function ($faq) use ($esc) {
 ?>
 <div class="col-xxl-12 col-md-12">
     <h4 class="card-title mb-1">Tab Content Section</h4>
-    <p class="text-muted mb-0">Shown only on this state's page. An empty field shows the shared State Tab Meta Content. (State) is replaced by the state name.</p>
+    <p class="text-muted mb-0">Shown only on this state's page. A tab without a title is not shown.</p>
 </div>
 <?php foreach (array(1 => '', 2 => '2', 3 => '3', 4 => '4') as $number => $suffix) { ?>
     <div class="col-xxl-12 col-md-12">

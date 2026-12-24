@@ -44,6 +44,11 @@ function get_results($con, $postData)
     $type = $postData['type'] ?? '';
     $meta_arr = [];
 
+    // Each state has its own tabs and FAQs, edited in admin/states
+    if($type == 'state_page'){
+        return get_state_page_content($con, $state);
+    }
+
     if($type == 'agency-state' || $type == 'state-agency'){
         $type = 'agency-state';
     }elseif($type == 'agency-city' || $type == 'city-agency'){
@@ -86,21 +91,8 @@ function get_results($con, $postData)
         }
     }
 
-    // A state's own tabs and FAQs replace the shared ones; anything it leaves empty stays shared
-    $faq_where = "`type`= '$type'";
-    if ($type == 'state_page' && $state_row = find_state_by_name($con, $state)) {
-        $state = $state_row['name'];
-        foreach (STATE_TAB_FIELDS as $field) {
-            if (!is_blank_html($state_row[$field] ?? '')) {
-                $meta_arr[$field] = $state_row[$field];
-            }
-        }
-        if (get_state_faqs($con, $state_row['id'])) {
-            $faq_where = "`type`= '" . STATE_FAQ_TYPE . "' AND `state_id`= " . (int) $state_row['id'];
-        }
-    }
 
-    $faq_data = mysqli_query($con, "SELECT * FROM `faq_meta` where $faq_where order by id desc");
+    $faq_data = mysqli_query($con, "SELECT * FROM `faq_meta` where `type`= '$type' order by id desc");
 
     $faq_result = mysqli_num_rows($faq_data);
 
@@ -112,9 +104,6 @@ function get_results($con, $postData)
             if($type == 'city_page'){
                 $search = array("(City)");
                 $replace = array($city);
-            }elseif($type == 'state_page'){
-                $search = array("(State)");
-                $replace = array($state);
             }elseif($type == 'keyword_page'){
                 $search = array("(Keyword)");
                 $replace = array($keyword);
@@ -193,9 +182,6 @@ function get_results($con, $postData)
         if($type == 'city_page'){
             $search = array("(City)");
             $replace = array($city);
-        }elseif($type == 'state_page'){
-            $search = array("(State)");
-            $replace = array($state);
         }elseif($type == 'keyword_page'){
             $search = array("(Keyword)");
             $replace = array($keyword);
@@ -272,16 +258,7 @@ function get_results($con, $postData)
         $result['meta']['tab_title4'] = latin1_to_utf8(str_replace($search, $replace, $meta_arr['tab_title4']));
         $result['meta']['tab_description4'] = latin1_to_utf8(str_replace($search, $replace, $meta_arr['tab_description4']));
         $result['meta']['faq_main_title'] = latin1_to_utf8(str_replace($search, $replace, $meta_arr['faq_main_title']));
-
-        // Already UTF-8: converting it again would garble characters such as ’ or ₹
-        if ($type == 'state_page') {
-            foreach (STATE_TAB_FIELDS as $field) {
-                $text = str_replace($search, $replace, (string) ($meta_arr[$field] ?? ''));
-                // One invalid character would make json_encode() fail for the whole response
-                $result['meta'][$field] = mb_check_encoding($text, 'UTF-8') ? $text : mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
-            }
-        }
-
+        
     }else{
         $result['meta'] = [];
     }
