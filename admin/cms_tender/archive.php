@@ -243,6 +243,8 @@ if (isset($_GET['st'])) {
         $_SESSION['success'] = 'Mail sent successfully.';
     }elseif ($_GET['st'] == 0) {
         $_SESSION['error'] = 'Email Ids not found.';
+    }elseif ($_GET['st'] == 2) {
+        $_SESSION['error'] = 'Mail could not be sent. Please check the sender email id and SMTP settings.';
     }
 }
 

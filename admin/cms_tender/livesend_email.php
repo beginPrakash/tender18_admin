@@ -5,6 +5,7 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
 require '../PHPMailer/vendor/autoload.php';
+require 'mail_helper.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cms_emailids='';
     $ids = isset($_POST['ids']) ? $_POST['ids'] : '';
@@ -68,7 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         
 
-        $exp_uemail_ids = explode(',', $cms_emailids);
+        $exp_uemail_ids = cms_parse_emails($cms_emailids);
+        $status = 0; // 0 = no valid email id, 1 = sent, 2 = sending failed
         
         $ADMIN_URL = ADMIN_URL;
         $HOME_URL = HOME_URL;
@@ -317,6 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $template = str_replace('{{HOME_URL}}', $HOME_URL, $template);
             $template = str_replace('{{ar}}', $ar, $template);
             
+            if (!empty($exp_uemail_ids)) {
             try {
                 // Server settings
                 $mail->SMTPDebug = 0; // Disable verbose debug output
@@ -329,7 +332,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mail->Port = $port; // TCP port to connect to
 
                 // Recipients
-                $mail->setFrom($from_email, $from_name);
+                $default_sender = !empty($rfrom_email) ? $rfrom_email : $user_name;
                 
                 // Add multiple recipients
                 
@@ -338,11 +341,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $mail->addAddress($recipient);
                 }
 
-                if(!empty($cust_reply_email)){
+                if(PHPMailer::validateAddress(trim($cust_reply_email))){
                     // ✅ Set Reply-To
                     $mail->addReplyTo($cust_reply_email, '');
                 }
-                $mail->addReplyTo($rfrom_email, '');
+                $mail->addReplyTo($default_sender, '');
 
                 // Content
                 $subject = "Tender’s Alert From Tender18.com - ".$company_name."";
@@ -353,13 +356,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Send the email
                 //print_r($mail);exit;
                 if ($tender_result > 0) {
-                    $mail->send();
+                    cms_send_mail($mail, $cust_from_email, $default_sender, $from_name);
                     sleep(1);
                 }
                 $mcount++;
                 //echo 'Email sent successfully';
             } catch (Exception $e) {
-                //echo "Message could not be sent. Mailer Error: {$mail->ErrorInfo}";
+                $status = 2;
+                error_log("CMS mail failed for customer $customer_id: " . $mail->ErrorInfo . ' ' . $e->getMessage());
+            }
             }
         
                 
@@ -369,7 +374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </script>";
         }else{
             echo "<script>
-        window.location.href='" . ADMIN_URL . "cms_tender/live.php?id=".$cms_id."&st=0';
+        window.location.href='" . ADMIN_URL . "cms_tender/live.php?id=".$cms_id."&st=".$status."';
         </script>";
         }
         
